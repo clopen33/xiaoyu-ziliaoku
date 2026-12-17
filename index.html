@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="资料库">
+<title>资料库</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:-apple-system,"PingFang SC",sans-serif;background:#f4f5f7;color:#222;height:100vh;display:flex;overflow:hidden}
+#side{width:320px;min-width:260px;background:#fff;border-right:1px solid #ddd;display:flex;flex-direction:column}
+#side header{padding:12px;border-bottom:1px solid #eee}
+#side h1{font-size:18px;margin:0 0 8px}
+input,textarea,button,select{font:inherit}
+#q{width:100%;padding:8px 10px;border:1px solid #ccc;border-radius:8px}
+#scope{margin-top:6px;font-size:13px;color:#555}
+#tagbar{display:flex;flex-wrap:wrap;gap:6px;padding:8px 12px;border-bottom:1px solid #eee;min-height:20px}
+.chip{font-size:12px;padding:3px 9px;border-radius:12px;background:#eef;border:1px solid #ccd;cursor:pointer;user-select:none}
+.chip.on{background:#4a6cf7;color:#fff;border-color:#4a6cf7}
+#list{flex:1;overflow-y:auto;list-style:none;margin:0;padding:6px}
+#list li{display:flex;align-items:center;gap:6px;padding:10px 8px;border-radius:8px;cursor:pointer;background:#fff;border:1px solid transparent}
+#list li:hover{background:#f2f4ff}
+#list li.sel{background:#e3e9ff;border-color:#b7c5ff}
+#list li.dragging{opacity:.5}
+#list li.over{border-top:2px solid #4a6cf7}
+.handle{cursor:grab;color:#999;padding:0 4px;touch-action:none;font-size:18px}
+.lname{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ltags{font-size:11px;color:#4a6cf7}
+#side footer{padding:10px;border-top:1px solid #eee;display:flex;gap:6px;flex-wrap:wrap}
+.btn{padding:7px 12px;border-radius:8px;border:1px solid #ccc;background:#fff;cursor:pointer}
+.btn.pri{background:#4a6cf7;color:#fff;border-color:#4a6cf7}
+.btn.danger{color:#c33;border-color:#e3b3b3}
+#main{flex:1;overflow-y:auto;padding:20px 28px}
+#empty{color:#888;margin-top:80px;text-align:center}
+#title{font-size:24px;font-weight:600;border:none;background:transparent;width:100%;padding:4px 0;border-bottom:2px solid transparent}
+#title:focus{outline:none;border-bottom-color:#4a6cf7}
+.meta{font-size:12px;color:#888;margin:4px 0 12px}
+.sec{background:#fff;border-radius:10px;padding:14px;margin-bottom:14px;border:1px solid #e5e5e5}
+.sec h3{margin:0 0 10px;font-size:15px}
+#text{width:100%;min-height:180px;border:1px solid #ddd;border-radius:8px;padding:10px;resize:vertical}
+#tags{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+#tags .chip b{margin-left:4px;cursor:pointer}
+#newtag{border:1px dashed #aaa;border-radius:12px;padding:3px 9px;font-size:12px;width:110px}
+#files{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.file{border:1px solid #ddd;border-radius:8px;overflow:hidden;background:#fafafa;font-size:12px}
+.file img{width:100%;height:110px;object-fit:cover;display:block;cursor:zoom-in}
+.file .ico{height:110px;display:flex;align-items:center;justify-content:center;font-size:34px;color:#999}
+.file .fn{padding:6px;word-break:break-all}
+.file .ops{display:flex;border-top:1px solid #eee}
+.file .ops a,.file .ops span{flex:1;text-align:center;padding:5px;cursor:pointer;color:#4a6cf7;text-decoration:none}
+.file .ops span.del{color:#c33}
+.hl{background:#ffe58a}
+#viewer{position:fixed;inset:0;background:rgba(0,0,0,.85);display:none;align-items:center;justify-content:center;z-index:9}
+#viewer img{max-width:95vw;max-height:95vh}
+#toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#333;color:#fff;padding:8px 16px;border-radius:8px;display:none;z-index:10}
+@media (max-width:700px){body{flex-direction:column}#side{width:100%;height:45vh}}
+</style>
+</head>
+<body>
+<aside id="side">
+  <header>
+    <h1>📚 资料库</h1>
+    <input id="q" placeholder="搜索：名称 / 标签 / 内容 / 文件名">
+    <div id="scope">
+      <label><input type="checkbox" id="sName" checked>名称</label>
+      <label><input type="checkbox" id="sTag" checked>标签</label>
+      <label><input type="checkbox" id="sText" checked>内容</label>
+    </div>
+  </header>
+  <div id="tagbar"></div>
+  <ul id="list"></ul>
+  <footer>
+    <button class="btn pri" id="add">＋ 新建项目</button>
+    <button class="btn" id="exp">导出备份</button>
+    <label class="btn">导入备份<input type="file" id="imp" accept=".json" hidden></label>
+  </footer>
+</aside>
+<main id="main">
+  <div id="empty">左边点「＋ 新建项目」开始</div>
+  <div id="detail" hidden>
+    <input id="title" placeholder="项目名称（点这里重命名）">
+    <div class="meta" id="meta"></div>
+    <div class="sec"><h3>🏷️ 标签</h3><div id="tags"></div></div>
+    <div class="sec"><h3>📝 文字</h3><textarea id="text" placeholder="在这里输入文字，自动保存"></textarea></div>
+    <div class="sec"><h3>📎 照片与文件</h3>
+      <div style="margin-bottom:10px;display:flex;gap:8px;flex-wrap:wrap">
+        <label class="btn pri">📷 拍照<input type="file" id="cam" accept="image/*" capture="environment" hidden></label>
+        <label class="btn">🖼️ 添加照片/文件<input type="file" id="up" multiple hidden></label>
+      </div>
+      <div id="files"></div>
+    </div>
+    <button class="btn danger" id="delp">删除这个项目</button>
+  </div>
+</main>
+<div id="viewer"><img></div>
+<div id="toast"></div>
+<script>
+const DB='ziliaoku',ST='projects';let db,items=[],cur=null,activeTags=new Set();
+const $=s=>document.querySelector(s);
+function open(){return new Promise((r,j)=>{const q=indexedDB.open(DB,1);q.onupgradeneeded=()=>q.result.createObjectStore(ST,{keyPath:'id'});q.onsuccess=()=>r(q.result);q.onerror=()=>j(q.error)})}
+function tx(m){return db.transaction(ST,m).objectStore(ST)}
+function all(){return new Promise(r=>{const q=tx('readonly').getAll();q.onsuccess=()=>r(q.result)})}
+function put(p){p.updated=Date.now();return new Promise(r=>{const q=tx('readwrite').put(p);q.onsuccess=()=>r()})}
+function del(id){return new Promise(r=>{const q=tx('readwrite').delete(id);q.onsuccess=()=>r()})}
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+function toast(t){const e=$('#toast');e.textContent=t;e.style.display='block';clearTimeout(e._t);e._t=setTimeout(()=>e.style.display='none',1600)}
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function hl(s,q){s=esc(s);if(!q)return s;const i=s.toLowerCase().indexOf(q.toLowerCase());return i<0?s:s.slice(0,i)+'<span class="hl">'+s.slice(i,i+q.length)+'</span>'+s.slice(i+q.length)}
+
+function match(p){
+  if(activeTags.size&&![...activeTags].every(t=>p.tags.includes(t)))return false;
+  const q=$('#q').value.trim().toLowerCase();if(!q)return true;
+  if($('#sName').checked&&p.name.toLowerCase().includes(q))return true;
+  if($('#sTag').checked&&p.tags.some(t=>t.toLowerCase().includes(q)))return true;
+  if($('#sText').checked&&((p.text||'').toLowerCase().includes(q)||p.files.some(f=>f.name.toLowerCase().includes(q))))return true;
+  return false}
+
+function renderList(){
+  items.sort((a,b)=>a.order-b.order);
+  const tags=[...new Set(items.flatMap(p=>p.tags))].sort();
+  [...activeTags].forEach(t=>{if(!tags.includes(t))activeTags.delete(t)});
+  $('#tagbar').innerHTML=tags.length?tags.map(t=>`<span class="chip ${activeTags.has(t)?'on':''}" data-t="${esc(t)}">${esc(t)}</span>`).join(''):'<span style="font-size:12px;color:#aaa">（还没有标签，点标签可筛选）</span>';
+  const q=$('#q').value.trim();
+  $('#list').innerHTML=items.filter(match).map(p=>`<li data-id="${p.id}" class="${cur&&cur.id===p.id?'sel':''}"><span class="handle" title="按住拖动排序">⋮⋮</span><span class="lname">${hl(p.name||'（未命名）',q)}</span><span class="ltags">${p.tags.slice(0,2).map(esc).join(' ')}</span></li>`).join('')||'<li style="color:#999;cursor:default">没有匹配的项目</li>'}
+
+function renderDetail(){
+  if(!cur){$('#detail').hidden=true;$('#empty').hidden=false;return}
+  $('#detail').hidden=false;$('#empty').hidden=true;
+  $('#title').value=cur.name;$('#text').value=cur.text||'';
+  $('#meta').textContent='创建 '+new Date(cur.created).toLocaleString()+' · 修改 '+new Date(cur.updated).toLocaleString();
+  $('#tags').innerHTML=cur.tags.map((t,i)=>`<span class="chip">${esc(t)}<b data-i="${i}">×</b></span>`).join('')+'<input id="newtag" placeholder="+ 标签，回车">';
+  $('#files').innerHTML=cur.files.map((f,i)=>{const u=f.url||(f.url=URL.createObjectURL(f.blob));
+    return `<div class="file">${f.type.startsWith('image/')?`<img src="${u}" data-u="${u}">`:'<div class="ico">📄</div>'}<div class="fn">${esc(f.name)}</div><div class="ops"><a href="${u}" download="${esc(f.name)}">下载</a><span data-r="${i}">改名</span><span class="del" data-d="${i}">删除</span></div></div>`}).join('')||'<span style="color:#aaa;font-size:13px">还没有照片或文件</span>'}
+
+function select(id){cur=items.find(p=>p.id===id)||null;renderList();renderDetail()}
+async function save(){await put(stripUrls(cur));renderList();$('#meta').textContent='创建 '+new Date(cur.created).toLocaleString()+' · 修改 '+new Date(cur.updated).toLocaleString()}
+function stripUrls(p){const c={...p,files:p.files.map(({url,...f})=>f)};p.updated=c.updated=Date.now();return c}
+
+$('#add').onclick=async()=>{const p={id:uid(),name:'新项目',tags:[],text:'',files:[],order:(items.length?Math.max(...items.map(x=>x.order))+1:0),created:Date.now(),updated:Date.now()};items.push(p);await put(p);select(p.id);$('#title').focus();$('#title').select()};
+$('#list').onclick=e=>{const li=e.target.closest('li[data-id]');if(li&&!e.target.classList.contains('handle'))select(li.dataset.id)};
+$('#tagbar').onclick=e=>{const t=e.target.dataset.t;if(t==null)return;activeTags.has(t)?activeTags.delete(t):activeTags.add(t);renderList()};
+['#q','#sName','#sTag','#sText'].forEach(s=>$(s).addEventListener('input',renderList));
+let tt;$('#title').oninput=()=>{cur.name=$('#title').value;clearTimeout(tt);tt=setTimeout(save,300)};
+let xt;$('#text').oninput=()=>{cur.text=$('#text').value;clearTimeout(xt);xt=setTimeout(save,500)};
+$('#tags').onkeydown=async e=>{if(e.target.id==='newtag'&&e.key==='Enter'){const v=e.target.value.trim();if(v&&!cur.tags.includes(v)){cur.tags.push(v);await save();renderDetail();$('#newtag').focus()}}};
+$('#tags').onclick=async e=>{const i=e.target.dataset.i;if(i!=null){cur.tags.splice(+i,1);await save();renderDetail()}};
+async function addFiles(fl){for(const f of fl)cur.files.push({id:uid(),name:f.name||('照片_'+new Date().toLocaleString()+'.jpg'),type:f.type||'application/octet-stream',blob:f,added:Date.now()});await save();renderDetail();toast('已添加 '+fl.length+' 个')}
+$('#cam').onchange=e=>{addFiles([...e.target.files]);e.target.value=''};
+$('#up').onchange=e=>{addFiles([...e.target.files]);e.target.value=''};
+$('#files').onclick=async e=>{const d=e.target.dataset;
+  if(d.d!=null){if(confirm('删除这个文件？')){cur.files.splice(+d.d,1);await save();renderDetail()}}
+  else if(d.r!=null){const f=cur.files[+d.r];const n=prompt('新文件名',f.name);if(n){f.name=n;await save();renderDetail()}}
+  else if(d.u){$('#viewer img').src=d.u;$('#viewer').style.display='flex'}};
+$('#viewer').onclick=()=>$('#viewer').style.display='none';
+$('#delp').onclick=async()=>{if(!confirm('确定删除「'+cur.name+'」？删除后无法恢复'))return;await del(cur.id);items=items.filter(p=>p!==cur);cur=null;renderList();renderDetail()};
+
+// 拖动排序（鼠标+触屏，iPad 可用）
+let drag=null;
+$('#list').addEventListener('pointerdown',e=>{if(!e.target.classList.contains('handle'))return;e.preventDefault();drag={li:e.target.closest('li'),over:null};drag.li.classList.add('dragging');document.addEventListener('pointermove',mv);document.addEventListener('pointerup',up,{once:true})});
+function mv(e){const el=document.elementFromPoint(e.clientX,e.clientY);const li=el&&el.closest('#list li[data-id]');document.querySelectorAll('#list li.over').forEach(x=>x.classList.remove('over'));if(li&&li!==drag.li){li.classList.add('over');drag.over=li}else drag.over=null}
+async function up(){document.removeEventListener('pointermove',mv);document.querySelectorAll('#list li').forEach(x=>x.classList.remove('over','dragging'));
+  if(drag.over){const a=items.find(p=>p.id===drag.li.dataset.id);items.sort((x,y)=>x.order-y.order);items.splice(items.indexOf(a),1);const bi=items.findIndex(p=>p.id===drag.over.dataset.id);items.splice(bi,0,a);for(let i=0;i<items.length;i++){if(items[i].order!==i){items[i].order=i;await put(stripUrls(items[i]))}}renderList();toast('顺序已保存')}drag=null}
+
+// 备份导出/导入（文件转 base64，便于长期存档）
+const b64=b=>new Promise(r=>{const f=new FileReader();f.onload=()=>r(f.result);f.readAsDataURL(b)});
+$('#exp').onclick=async()=>{const data=[];for(const p of items){const {files,...rest}=p;data.push({...rest,files:await Promise.all(files.map(async f=>({id:f.id,name:f.name,type:f.type,added:f.added,data:await b64(f.blob)})))})}
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({v:1,exported:Date.now(),items:data})],{type:'application/json'}));a.download='资料库备份_'+new Date().toISOString().slice(0,10)+'.json';a.click();toast('备份已下载')};
+$('#imp').onchange=async e=>{const f=e.target.files[0];if(!f)return;const j=JSON.parse(await f.text());let n=0;
+  for(const p of j.items){p.files=await Promise.all(p.files.map(async x=>({id:x.id,name:x.name,type:x.type,added:x.added,blob:await (await fetch(x.data)).blob()})));await put(p);n++}
+  items=await all();renderList();toast('已导入 '+n+' 个项目');e.target.value=''};
+
+(async()=>{db=await open();items=await all();items.forEach(p=>{p.tags=p.tags||[];p.files=p.files||[]});renderList();if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()})();
+</script>
+</body>
+</html>
